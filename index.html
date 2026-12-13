@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bazaar Market</title>
+<style type="text/css">
+body{margin:0;background:#eaf2d9;color:#263323;font:14px Tahoma,Arial,sans-serif}
+.top{height:54px;background:#8bc34a;padding:5px 10px}
+.brand{float:right;color:#fff;font-size:19px;font-weight:bold;line-height:42px}
+.brand img{width:40px;height:40px;vertical-align:middle;margin-left:6px}
+.menuBtn{float:left;background:none;border:0;color:white;font-size:25px;padding:7px}
+.wrap{max-width:760px;margin:auto;padding:10px 12px 25px}
+.search{width:100%;height:39px;border:1px solid #a4b49a;background:white;padding:0 10px;font:14px Tahoma}
+.title{font-size:17px;font-weight:bold;color:#40533a;margin:15px 2px 8px}
+.status{font-size:12px;color:#75836c;margin:8px 2px}
+.item{background:#fff;border-bottom:1px solid #d5dfc9;padding:9px;min-height:58px;overflow:hidden;cursor:pointer}.itemDetails{display:none;clear:both;border-top:1px solid #e4e9df;margin-top:9px;padding:10px 2px 2px;line-height:1.9}.itemDetails p{margin:5px 0}.itemDetails .btn{display:inline-block;text-decoration:none}
+.item img{float:right;width:54px;height:54px;margin-left:10px;object-fit:contain}
+.name{font-weight:bold;font-size:15px;padding-top:5px}
+.meta{font-size:12px;color:#778171;margin-top:8px}
+.menu{display:none;background:white;border:1px solid #ddd;position:absolute;left:5px;top:53px;z-index:5;width:170px}
+.menu a{display:block;padding:12px;color:#333;text-decoration:none;border-bottom:1px solid #eee}
+.dialog{display:none;background:white;border:1px solid #aaa;margin:10px 0;padding:12px}
+.btn{background:#689f38;color:white;border:0;padding:10px 15px;font:14px Tahoma;margin:5px 2px}
+.empty{text-align:center;padding:30px;color:#74816d}
+a{color:#356b32}
+</style>
+</head>
+<body>
+<div class="top">
+ <div class="brand"><img src="basket.png" alt="">Bazaar Market</div>
+ <button class="menuBtn" id="menuBtn">⋮</button>
+ <div style="clear:both"></div>
+</div>
+<div class="menu" id="menu">
+ <a href="#" id="homeLink">خانه</a>
+ <a href="#" id="catsLink">دسته‌بندی‌ها</a>
+ <a href="#" id="refreshLink">بارگذاری دوباره</a>
+</div>
+<div class="wrap">
+ <input class="search" id="search" type="text" placeholder="جستجوی بازی و برنامه">
+ <div class="title">بازی‌ها و برنامه‌ها</div>
+ <div class="status" id="status">در حال اتصال به سرور...</div>
+ <div id="list"></div>
+ <div class="dialog" id="details" style="display:none"></div>
+</div>
+<script type="text/javascript">
+/* نسخه سازگارتر: بدون async/await، arrow function، template literal، fetch یا کتابخانه خارجی */
+var URL_BASE='https://ictgnilpfljxtyamuwqc.supabase.co';
+var API_KEY='sb_publishable_EBKqPBjB5h5R5EyvWRGAjg_qMRpY1Ih';
+var games=[];
+function el(id){return document.getElementById(id);}
+function clean(s){return String(s===null||s===undefined?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function fileSize(n){n=Number(n||0);if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(1)+' MB';}
+function publicFile(bucket,path){var p=String(path||'').split('/'),i;for(i=0;i<p.length;i++)p[i]=encodeURIComponent(p[i]);return URL_BASE+'/storage/v1/object/public/'+bucket+'/'+p.join('/');}
+function request(path,method,data,callback){
+ var x=new XMLHttpRequest();
+ x.open(method||'GET',URL_BASE+path,true);
+ x.setRequestHeader('apikey',API_KEY);
+ if(data!==null&&data!==undefined)x.setRequestHeader('Content-Type','application/json');
+ x.onreadystatechange=function(){
+  if(x.readyState!==4)return;
+  var result=x.responseText;
+  try{result=result?JSON.parse(result):null;}catch(e){}
+  if(x.status>=200&&x.status<300)callback(null,result);
+  else callback(new Error(result&&result.message?result.message:(x.responseText||'خطای سرور')));
+ };
+ x.onerror=function(){callback(new Error('اتصال به سرور برقرار نشد'));};
+ x.send(data===null||data===undefined?null:JSON.stringify(data));
+}
+function load(){
+ el('status').innerHTML='در حال دریافت فهرست از Supabase...';
+ request('/rest/v1/games?select=id,name,description,category,version_name,file_size_bytes,icon_path,apk_path,download_count,is_published&is_published=eq.true&order=created_at.desc','GET',null,function(err,data){
+  if(err){el('status').innerHTML='خطا در اتصال: '+clean(err.message);el('list').innerHTML='<div class="empty">فهرست دریافت نشد. اینترنت یا تنظیمات سرور را بررسی کن.</div>';return;}
+  games=data||[];draw();el('status').innerHTML=games.length+' برنامه از سرور دریافت شد';
+ });
+}
+function draw(){
+ var q=el('search').value.toLowerCase(),out='',i,g,match;
+ for(i=0;i<games.length;i++){
+  g=games[i];match=(String(g.name||'')+' '+String(g.category||'')).toLowerCase().indexOf(q)>=0;
+  if(match){
+   out+='<div class="item" data-game="'+i+'" onclick="showDetailsByIndex('+i+')">';
+   if(g.icon_path)out+='<img src="'+clean(publicFile('bazaar-icons',g.icon_path))+'" onerror="this.style.display=\'none\'">';
+   out+='<div class="name">'+clean(g.name)+'</div><div class="meta">'+clean(g.category||'سایر')+' | '+fileSize(g.file_size_bytes)+' | '+Number(g.download_count||0)+' دانلود</div></div>';
+  }
+ }
+ if(!out)out='<div class="empty">موردی پیدا نشد</div>';
+ el('list').innerHTML=out;
+}
+function showDetailsByIndex(i){
+ var items=el('list').getElementsByTagName('div'),j,item,details,g,link;
+ for(j=0;j<items.length;j++){
+  if(items[j].className==='itemDetails')items[j].style.display='none';
+ }
+ g=games[i];
+ if(!g)return;
+ item=el('list').querySelector ? el('list').querySelector('.item[data-game="'+i+'"]') : null;
+ if(!item){
+  var all=el('list').getElementsByTagName('div');
+  for(j=0;j<all.length;j++){
+   if(all[j].className==='item'&&all[j].getAttribute('data-game')==String(i)){item=all[j];break;}
+  }
+ }
+ if(!item)return;
+ details=item.getElementsByTagName('div');
+ for(j=0;j<details.length;j++){
+  if(details[j].className==='itemDetails'){
+   details[j].style.display='block';
+   return;
+  }
+ }
+ link='';
+ if(g.apk_path){
+  link='<a class="btn" href="'+clean(publicFile('bazaar-apks',g.apk_path))+'" target="_blank" onclick="countDownload('+i+');">دانلود مستقیم فایل APK</a>';
+ }else{
+  link='<span class="status">فایل دانلود ثبت نشده است</span>';
+ }
+ var box=document.createElement('div');
+ box.className='itemDetails';
+ box.innerHTML='<p>'+clean(g.description||'توضیحی ثبت نشده است')+'</p><p>نسخه: '+clean(g.version_name||'نامشخص')+' | حجم: '+fileSize(g.file_size_bytes)+'</p>'+link;
+ item.appendChild(box);
+ box.style.display='block';
+}
+function countDownload(i){
+ var g=games[i];
+ if(!g)return;
+ request('/rest/v1/rpc/increment_bazaar_download','POST',{game_id:g.id},function(err){
+  if(!err)g.download_count=Number(g.download_count||0)+1;
+ });
+}
+function showDetails(g){
+ var i=games.indexOf ? games.indexOf(g) : -1;
+ if(i>=0)showDetailsByIndex(i);
+}
+el('search').onkeyup=draw;
+el('menuBtn').onclick=function(){var m=el('menu');m.style.display=m.style.display==='block'?'none':'block';};
+el('homeLink').onclick=function(){el('menu').style.display='none';el('details').style.display='none';el('search').value='';draw();return false;};
+el('refreshLink').onclick=function(){el('menu').style.display='none';load();return false;};
+el('catsLink').onclick=function(){
+ el('menu').style.display='none';
+ var cats=[],seen={},i,c,msg='دسته‌بندی‌ها: ';
+ for(i=0;i<games.length;i++){c=games[i].category||'سایر';if(!seen[c]){seen[c]=1;cats.push(c);}}
+ if(!cats.length){alert('دسته‌بندی‌ای وجود ندارد');return false;}
+ for(i=0;i<cats.length;i++)msg+=cats[i]+(i===cats.length-1?'':'، ');
+ alert(msg);return false;
+};
+load();
+</script>
+</body>
+</html>
